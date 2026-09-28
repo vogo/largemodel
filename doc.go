@@ -15,20 +15,26 @@
  * limitations under the License.
  */
 
-// Package aimodel is the module root and exports nothing. A caller picks a
-// protocol by importing its client package:
+// Package largemodel is the module root and exports nothing. It is the
+// single home for large-model access, in two layers that never reach into
+// each other:
 //
-//   - [github.com/vogo/aimodel/openai] — Chat Completions and
-//     Responses, for OpenAI and every OpenAI-compatible backend.
-//   - [github.com/vogo/aimodel/anthropic] — the Messages API.
+//   - [github.com/vogo/largemodel/schema] — the canonical, vendor-neutral
+//     contract: Message, Event, Usage, ToolCall and the protocol tag that
+//     records which wire shape a message was written in.
+//   - [github.com/vogo/largemodel/openai] and
+//     [github.com/vogo/largemodel/anthropic] — one complete, independent
+//     client per protocol, plus [github.com/vogo/largemodel/model], which
+//     turns those clients into a routed, governed Caller (middleware,
+//     retry, failover, capability negotiation).
 //
-// Multi-backend routing, retries and failover live in
-// [github.com/vogo/vage/largemodel] (vage framework), not in this SDK.
-//
-// This package holds no unified client and no vendor-neutral request/response
-// model: the two protocols are expressed completely and independently, rather
-// than through a shared schema that could only carry what both had in common.
+// The two layers answer different questions and keep different rules. The
+// protocol packages stay lossless and vendor-native: a field is never dropped
+// or renamed because another vendor lacks it. The schema and Caller layers are
+// where a decision has to be made once for every vendor, and they reach
+// vendor-native types only at the codec boundary — never in their own public
+// API.
 //
 // The package clause survives so the module's architectural guard tests have a
 // home; it declares no API of its own.
-package aimodel
+package largemodel

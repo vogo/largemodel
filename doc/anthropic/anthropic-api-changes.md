@@ -1,6 +1,6 @@
 # Anthropic Messages API — Change Log
 
-This file records **how aimodel's Anthropic wrapper tracks the official Messages API**: what changed upstream, and how the wrapper followed.
+This file records **how largemodel's Anthropic wrapper tracks the official Messages API**: what changed upstream, and how the wrapper followed.
 
 - **Official protocol**: Anthropic Messages API (`POST /v1/messages`)
 - **Official docs**: https://platform.claude.com/docs/en/api/messages

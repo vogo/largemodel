@@ -25,7 +25,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/vogo/aimodel/anthropic"
+	"github.com/vogo/largemodel/anthropic"
 )
 
 // Token accounting end to end against mock backends: both protocols report

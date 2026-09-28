@@ -1,13 +1,16 @@
-# aimodel
+# largemodel
 
-[![Build](https://github.com/vogo/aimodel/actions/workflows/build.yml/badge.svg)](https://github.com/vogo/aimodel/actions/workflows/build.yml)
-[![codecov](https://codecov.io/gh/vogo/aimodel/branch/main/graph/badge.svg)](https://codecov.io/gh/vogo/aimodel)
+[![Build](https://github.com/vogo/largemodel/actions/workflows/build.yml/badge.svg)](https://github.com/vogo/largemodel/actions/workflows/build.yml)
+[![codecov](https://codecov.io/gh/vogo/largemodel/branch/main/graph/badge.svg)](https://codecov.io/gh/vogo/largemodel)
 
-Go clients for AI model APIs — one complete, independent client per protocol. Zero external dependencies.
+Provider-native Go clients and a reusable model capability layer for large-model applications.
 
-This SDK is a **thin API wrapper**: it builds requests, manages connections, and decodes responses. It intentionally does **not** include rate limiting, request validation, caching / persistence, logging / metrics, or multi-backend routing. Control mechanisms belong in the layer above — for agent applications, see [github.com/vogo/vage/largemodel](https://github.com/vogo/vage) for routed callers with retry and failover.
+The module has two deliberately separate surfaces:
 
-There is no unified client and no shared schema. You pick a protocol by importing its package, and that package expresses its official API completely rather than the part another vendor happens to share. Architecture: [doc/architecture.md](./doc/architecture.md).
+- `openai` and `anthropic` are lossless, independent protocol clients. Each SDK call produces one HTTP request; these packages do not retry, route, cache, or translate through a shared wire model.
+- `schema` and `model` provide the canonical application contract: messages, events and usage; provider codecs; middleware; structured output; multi-endpoint routing, retry, health and failover.
+
+The canonical layer does not replace the native clients. Applications that need full protocol fidelity import a provider package directly; agent frameworks and provider-neutral applications build a `model.Caller`. Architecture: [doc/architecture.md](./doc/architecture.md).
 
 ## Documentation
 
@@ -16,6 +19,7 @@ This README covers usage. The design lives under [`doc/`](./doc/):
 | Topic | Document |
 |---|---|
 | Architecture, package boundaries, what may be shared | [doc/architecture.md](./doc/architecture.md) |
+| Canonical schema, Caller, middleware and routing | [doc/model.md](./doc/model.md) |
 | OpenAI Chat Completions | [doc/openai/openai-chat-api.md](./doc/openai/openai-chat-api.md) |
 | OpenAI Responses API | [doc/openai/openai-response-api.md](./doc/openai/openai-response-api.md) |
 | Anthropic Messages API | [doc/anthropic/anthropic-message-api.md](./doc/anthropic/anthropic-message-api.md) |
@@ -28,10 +32,35 @@ This README covers usage. The design lives under [`doc/`](./doc/):
 
 ## Usage
 
+### Canonical model caller
+
+```go
+import (
+    "github.com/vogo/largemodel/model"
+    "github.com/vogo/largemodel/schema"
+)
+
+caller, err := model.NewCaller(model.OpenAIEndpoint{
+    APIKey: apiKey,
+    Model:  "gpt-5.5",
+})
+if err != nil {
+    return err
+}
+
+response, err := caller.Call(ctx, &model.Request{
+    Messages: []schema.Message{
+        schema.NewTextMessage(schema.ProtocolOpenAIChat, schema.RoleUser, "Hello!"),
+    },
+})
+```
+
+Use `model.BuildCaller` for multiple same-protocol endpoints and a routing strategy, `model.WrapCaller` for a caller-owned native backend, and `model.Chain` with `model/middleware` for governance.
+
 ### Chat Completions (OpenAI and OpenAI-compatible)
 
 ```go
-import "github.com/vogo/aimodel/openai"
+import "github.com/vogo/largemodel/openai"
 
 client := openai.NewClient(os.Getenv("OPENAI_API_KEY"))
 
@@ -123,7 +152,7 @@ request.ToolChoice = "auto"
 ### Anthropic Messages
 
 ```go
-import "github.com/vogo/aimodel/anthropic"
+import "github.com/vogo/largemodel/anthropic"
 
 client := anthropic.NewClient(os.Getenv("ANTHROPIC_API_KEY"))
 

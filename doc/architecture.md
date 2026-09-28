@@ -1,160 +1,85 @@
 # Architecture
 
-`github.com/vogo/aimodel` — Go clients for AI model APIs, one per protocol, with zero external dependencies.
+`github.com/vogo/largemodel` is the shared home of large-model access. It contains lossless provider-native clients and a canonical application layer, with a one-way dependency from the canonical layer to the native layer.
 
-This document covers the **cross-cutting architecture**: what the SDK is for, where the package boundaries are and why nothing crosses them, and how the repository is maintained. Protocol detail lives with the protocol:
+Protocol details live in the provider documents; canonical behavior lives in [model.md](./model.md). Architectural decisions are indexed in [adr.md](./adr.md).
 
-| Topic | Document |
+## 1. Two public layers
+
+```text
+application / agent framework
+        │
+        ├──▶ model ──▶ model/provider/openais ──▶ openai
+        │      │
+        │      ├─────▶ model/provider/anthropics ──▶ anthropic
+        │      └─────▶ schema
+        │
+        ├──▶ schema
+        ├──▶ openai
+        └──▶ anthropic
+```
+
+The layers are alternatives at the application boundary, not replacements for one another:
+
+- `openai` and `anthropic` expose each official protocol completely and independently.
+- `schema` and `model` expose the common contract needed by frameworks and provider-neutral applications.
+
+An application that needs an unmodelled vendor feature uses the native client. An application that needs routing, middleware or a stable cross-provider envelope uses `model.Caller`. It may use both surfaces in different parts of the same program.
+
+## 2. Provider-native layer
+
+Each provider package owns its client, options, wire types, SSE decoding, stream accumulation, usage and errors. The packages import neither each other nor the canonical layer.
+
+A native client is a thin wrapper:
+
+1. build one protocol request;
+2. perform one HTTP request;
+3. decode the response or stream losslessly.
+
+It does not retry, route, cache, rate-limit, log or translate through a shared wire model. Open-string protocol values are passed through. Requests are not mutated. Unknown response shapes are retained as raw JSON where the protocol permits them.
+
+Provider duplication is intentional when it protects protocol isolation. Both provider errors implement `interface { StatusCode() int }`, so consumers can match them structurally without a shared error type.
+
+## 3. Canonical layer
+
+`schema` is the lowest-level canonical contract. It depends only on the standard library and defines messages, content parts, tool calls/results, usage, events, streams, interrupts and resource access facts.
+
+`model` builds on `schema` and owns:
+
+- `Caller`, request/response envelopes and streaming;
+- OpenAI Chat and Anthropic Messages codecs under `model/provider`;
+- endpoint configuration, capability declarations and policy checks;
+- middleware for cache, timeout, rate limiting, budgets, debug, logging, metrics and context editing;
+- typed structured output under `model/structured`;
+- same-protocol endpoint selection, retry, health and failover under `model/router`.
+
+Provider-native types appear only at codec/backend boundaries. Canonical types never enter the native packages. A Caller is bound to one protocol; there is no cross-protocol pool or silent protocol conversion.
+
+## 4. Dependency rules
+
+1. `openai` and `anthropic` import neither each other nor `schema`/`model`.
+2. `schema` imports only the standard library.
+3. `model/provider/openais` may import `openai`; `model/provider/anthropics` may import `anthropic`; neither may import the other provider.
+4. `model/router` depends on generic endpoint contracts and imports no native provider package.
+5. The root package exports no behavior; it hosts module documentation and boundary guards.
+6. Agent lifecycle, tools, memory, sessions and orchestration remain outside this module.
+
+CI guard tests enforce these directions together with native wire-type round trips and provider error shape.
+
+## 5. Repository layout
+
+| Path | Responsibility |
 |---|---|
-| OpenAI Chat Completions: wire types, client, SSE, usage, errors, `ExtraBody` | [openai/openai-chat-api.md](./openai/openai-chat-api.md) |
-| OpenAI Responses: wire types, typed SSE events, hosted tools | [openai/openai-response-api.md](./openai/openai-response-api.md) |
-| Anthropic Messages: wire types, client, SSE events, usage merging, prompt caching | [anthropic/anthropic-message-api.md](./anthropic/anthropic-message-api.md) |
+| `openai/` | OpenAI Chat Completions and Responses native clients |
+| `anthropic/` | Anthropic Messages native client |
+| `schema/` | Canonical provider-neutral contracts |
+| `model/` | Caller, codecs, middleware, structured output and resilience |
+| `model/provider/` | Canonical/native protocol boundaries |
+| `model/router/` | Same-protocol endpoint selection, retry and health |
+| `integrations/` | Native provider integration examples and offline tests |
 
-The decisions behind this architecture are recorded in the [ADR index](./adr.md); [ADR 0002](./adr/0002-provider-native-as-the-only-public-interface.md) is the one that shapes everything below.
+## 6. Maintenance
 
----
+For an official provider API change, update the native wire/client code, its protocol document and its protocol change log together. Update canonical codecs only when the canonical surface maps the changed field.
 
-## 1. Design scope
-
-aimodel is a **thin API wrapper**. Its responsibilities are strictly limited to three things:
-
-1. **Request building** — turn a protocol's own request type into its wire body;
-2. **Connection management** — HTTP client, timeouts, auth headers, SSE reading;
-3. **Response decoding** — decode that protocol's responses and stream events, losslessly.
-
-It **deliberately excludes** rate limiting, request validation, caching / persistence, logging / metrics, and multi-backend routing. Those belong to the caller or a framework above ([vage/largemodel](https://github.com/vogo/vage) provides routed callers for agent applications). Provider clients perform one HTTP request per call with no retry ([ADR 0001](./adr/0001-keep-the-sdk-a-thin-wrapper.md)).
-
-Consequences that follow directly:
-
-- Open-string parameters (`ReasoningEffort`, `Model`, stop/finish reasons, tool types) are **not** enum-validated. Constants exist for convenience; a value the SDK has never heard of still reaches the backend.
-- Request structures carry no side-effecting state — a request value is safe to reuse, and a client never mutates the one it is given.
-- One call = one HTTP request.
-
-## 2. Two independent protocol clients
-
-There is no unified client and no shared request/response model. A caller picks a protocol by importing its package:
-
-```
-  caller ──▶ openai   ──▶ POST {baseURL}/chat/completions
-         │                     └──▶ POST {baseURL}/responses
-         │
-         └──▶ anthropic ──▶ POST {baseURL}/v1/messages
-```
-
-Multi-backend routing (several endpoints, failover, health) lives in
-**[vage/largemodel](https://github.com/vogo/vage)** — not in this module.
-
-Each package owns its whole surface: client, options, wire types, SSE decoding, stream accumulation, usage and errors. `openai` and `anthropic` import neither each other nor the root package, and no third package sits between them.
-
-There is deliberately no vendor-neutral layer holding a shared schema for both protocols to translate to and from. Its one differentiating capability — delivering one request to either protocol — is needed nowhere here, while its admission rule ("a field is shared when ≥ 2 providers map it") keeps most of each vendor's API out of reach, and everything excluded has to travel through a `map[string]any` side channel. The reasoning, the evidence and the trade-offs accepted are in [ADR 0002](./adr/0002-provider-native-as-the-only-public-interface.md).
-
-### 2.1 What the three principles mean here
-
-**Fidelity.** A provider package expresses its official API completely. Nothing is withheld pending another vendor's equivalent, nothing is renamed to resemble another vendor's spelling, and response shapes the package does not model are preserved verbatim rather than dropped — `anthropic.ResponseContentBlock.Raw`, `openai.ResponseTool.Raw`, `openai.ChatCompletionRequest.ExtraBody`. `TestWireTypesRoundTripLosslessly` states this as a check: every exported wire type must survive marshal → unmarshal → marshal unchanged.
-
-**Isolation.** A vendor API change touches one subpackage. Vendor parameters are ordinary fields of that vendor's types; client configuration is that package's own options (`anthropic.WithBeta`, `openai.WithBaseURL`). The single controlled escape hatch is `openai.ChatCompletionRequest.ExtraBody`, for the private top-level parameters OpenAI-*compatible* backends add (`enable_thinking`, `chat_template_kwargs`, …) — additive only, and a key colliding with a modelled field fails at marshal time.
-
-**Customization.** Capabilities are narrow method sets on a provider's own client. A new interaction form gets a new method set rather than a widened existing one — `Responses`/`ResponsesStream` sit alongside `ChatCompletions`/`ChatCompletionsStream` on `*openai.Client` instead of extending it. A provider that lacks a capability simply does not have the method, so absence is a compile error rather than a runtime error value.
-
-### 2.2 The neutrality test
-
-The rule that decides whether code may live outside a provider package:
-
-> An enhancement is legitimate outside a provider package **if and only if** it can be implemented inside a single package without introducing a semantic data type that another provider imports. Anything requiring a shared request/response model, bidirectional field mapping, or a cross-provider decision about which fields to keep **is a canonical layer being rebuilt** — reject it.
-
-Applied consequences:
-
-- **Duplication between the two providers is expected.** Timeout options, stream accumulation, SSE scanning and error parsing exist twice, on purpose. "Removing duplication" is not a sufficient reason to create a cross-provider type.
-- **Nothing is vendor-neutral by default.** Model names, finish/stop reasons, usage shapes and error bodies are protocol facts and live with the protocol that serves them.
-- **Errors are matched structurally.** There is no shared error type. Both `*HTTPError` types implement `interface { StatusCode() int }`, which a consumer declares locally:
-
-  ```go
-  type statusCoder interface{ StatusCode() int }
-
-  var sc statusCoder
-  if errors.As(err, &sc) && sc.StatusCode() == http.StatusTooManyRequests {
-      // back off
-  }
-  ```
-
-### 2.3 Guards
-
-The failure mode this architecture risks is gradual: duplicated helpers get factored into a shared package, and the shared package acquires a request type. Each step reads as reasonable, so the boundary is enforced by tests rather than by review (`dependency_test.go`, `openai/roundtrip_test.go`, `anthropic/roundtrip_test.go`):
-
-1. Providers import neither each other nor the root package.
-2. No package from this module is imported by both providers.
-3. Both `*HTTPError` types satisfy `interface { StatusCode() int }` (compile-time assertion).
-4. Packages declared vendor-neutral declare no protocol-semantic identifier (`message`, `content`, `tool`, `usage`, `chat`, `prompt`, `token`, `choice`, `completion`), checked over the AST so comments and string literals cannot trip it. The root package is the only neutral package in this module.
-5. Every exported wire type round-trips losslessly, and every exported struct is either round-tripped or explicitly declared not to be a wire type.
-
-## 3. Provider packages
-
-### 3.1 `openai`
-
-Serves OpenAI and every OpenAI-compatible backend, over two interaction forms:
-
-| Form | Methods | Types |
-|---|---|---|
-| Chat Completions | `ChatCompletions`, `ChatCompletionsStream` | `ChatCompletionRequest` / `ChatCompletionResponse` / `ChatCompletionChunk` |
-| Responses | `Responses`, `ResponsesStream` | `ResponsesRequest` / `Response` / `ResponseStreamEvent` |
-
-```go
-client := openai.NewClient(apiKey,
-    openai.WithBaseURL("https://api.openai.com/v1"),
-    openai.WithTimeout(90*time.Second),
-)
-```
-
-| Option | Purpose |
-|---|---|
-| `WithBaseURL(string)` | API base URL; trailing `/` stripped. Defaults to `https://api.openai.com/v1` |
-| `WithHTTPClient(*http.Client)` | Full transport control; `nil` panics (a programming error) |
-| `WithTimeout(time.Duration)` | Bounds a whole call. Copies the client configured so far, so the caller's own `*http.Client` is never mutated and an earlier transport survives |
-
-`NewClient` does not return an error: there is nothing left to validate at construction. `Model` is required on the request.
-
-### 3.2 `anthropic`
-
-Serves the Messages API:
-
-```go
-client := anthropic.NewClient(apiKey,
-    anthropic.WithVersion("2023-06-01"),
-    anthropic.WithUserProfileID("user_abc123"),
-)
-```
-
-Same three transport options as OpenAI, plus the three header options above. `MaxTokens` is required by the API and by the wire type.
-
-### 3.3 Streams
-
-Both native streams accumulate while the caller reads. Every `Recv` folds its event into an in-progress result, so after `io.EOF` the assembled message and the token accounting are available without the caller tracking deltas:
-
-| | OpenAI | Anthropic |
-|---|---|---|
-| Read one event | `Recv() (*ChatCompletionChunk, error)` | `Recv() (*StreamEvent, error)` |
-| Assembled result | `Response() *ChatCompletionResponse` | `Message() *MessagesResponse` |
-| Token accounting | `Usage() *ChatCompletionUsage` | `Usage() *MessagesUsage` |
-
-Before the stream ends both accessors return a live snapshot, in which a tool call's arguments may still be a partial JSON fragment. `Close` is idempotent and safe to call concurrently with `Recv`.
-
-## 4. Repository layout
-
-| Path | Contents |
-|---|---|
-| Root package `aimodel` | Package clause and the module's architectural guard tests. Exports nothing |
-| `openai/` | Chat Completions and Responses: client and options (`native.go`, `responses.go`), wire types (`wire.go`, `responses_wire.go`), typed stream events (`responses_events.go`), stream accumulation (`accumulate.go`), model and discriminator constants (`model.go`, `responses_const.go`) |
-| `anthropic/` | Messages: client and options (`native.go`), wire types (`wire.go`), stream accumulation and usage merging (`accumulate.go`), model and discriminator constants (`model.go`, `const.go`) |
-| `integrations/` | Per-provider examples and offline integration tests |
-
-## 5. Maintenance convention
-
-When an official API changes, update these in sync:
-
-1. the provider's wire types and client;
-2. the relevant `doc/` document — the protocol's own page, and this one if a package boundary moved;
-3. the protocol's change log — [anthropic/anthropic-api-changes.md](./anthropic/anthropic-api-changes.md) or [openai/openai-api-changes.md](./openai/openai-api-changes.md).
-
-When a step does not apply, say so explicitly rather than skipping it silently.
-
-When an architectural decision changes, add an ADR under [`doc/adr/`](./adr/) and update the [ADR index](./adr.md). This is part of step 2, not optional cleanup: a change that contradicts an invariant an accepted ADR states is not synced until that ADR is superseded. Accepted ADRs are immutable, so record the new decision in a new ADR and mark the old one superseded rather than editing its decision text. The index carries only decisions in force: once nothing in force depends on a superseded ADR, its document is removed and the record of it stays in git history and in the protocol change logs.
+For a canonical behavior change, update `schema`/`model`, [model.md](./model.md), tests and the release record together. Package-boundary changes require an ADR. Accepted ADRs are immutable; a reversed decision receives a new ADR and leaves the active index.

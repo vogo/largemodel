@@ -43,7 +43,7 @@ func WithBaseURL(url string) ClientOption {
 
 func WithHTTPClient(client *http.Client) ClientOption {
 	if client == nil {
-		panic("aimodel/openai: nil HTTP client")
+		panic("largemodel/openai: nil HTTP client")
 	}
 	return func(c *Client) { c.httpClient = client }
 }

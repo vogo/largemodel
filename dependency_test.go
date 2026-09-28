@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package aimodel_test
+package largemodel_test
 
 import (
 	"go/ast"
@@ -26,8 +26,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vogo/aimodel/anthropic"
-	"github.com/vogo/aimodel/openai"
+	"github.com/vogo/largemodel/anthropic"
+	"github.com/vogo/largemodel/openai"
 )
 
 // These tests enforce provider isolation in CI rather than by convention,
@@ -86,7 +86,7 @@ func packageImports(t *testing.T, dir string) map[string]bool {
 
 func hasProviderImport(imports map[string]bool, want string) bool {
 	for path := range imports {
-		if path == "github.com/vogo/aimodel/"+want {
+		if path == "github.com/vogo/largemodel/"+want {
 			return true
 		}
 	}
@@ -114,11 +114,11 @@ func TestProvidersDoNotDependOnRoot(t *testing.T) {
 	for _, dir := range []string{"openai", "anthropic"} {
 		imports := packageImports(t, dir)
 
-		if imports["github.com/vogo/aimodel"] {
+		if imports["github.com/vogo/largemodel"] {
 			t.Errorf("%s must not import the root package", dir)
 		}
 
-		if imports["github.com/vogo/aimodel/composes"] {
+		if imports["github.com/vogo/largemodel/composes"] {
 			t.Errorf("%s must not import composes", dir)
 		}
 	}
@@ -132,7 +132,7 @@ func TestRootPackageExportsNothing(t *testing.T) {
 	imports := packageImports(t, ".")
 
 	for path := range imports {
-		if strings.HasPrefix(path, "github.com/vogo/aimodel") {
+		if strings.HasPrefix(path, "github.com/vogo/largemodel") {
 			t.Errorf("root package must import nothing from this module, found %q", path)
 		}
 	}
@@ -198,7 +198,7 @@ func TestNoSharedSemanticPackage(t *testing.T) {
 	anthropicImports := packageImports(t, "anthropic")
 
 	for path := range openaiImports {
-		if anthropicImports[path] && strings.HasPrefix(path, "github.com/vogo/aimodel") {
+		if anthropicImports[path] && strings.HasPrefix(path, "github.com/vogo/largemodel") {
 			t.Errorf("both providers import %q; a package they share is a shared semantic layer", path)
 		}
 	}
@@ -212,7 +212,7 @@ var protocolSemanticWords = []string{
 }
 
 // neutralPackages are the packages this module declares vendor-neutral. Multi-backend
-// routing moved to github.com/vogo/vage/largemodel/router.
+// routing moved to github.com/vogo/largemodel/model/router.
 var neutralPackages = []string{"."}
 
 // TestNeutralPackagesDeclareNoProtocolSemantics checks declared identifiers

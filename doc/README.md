@@ -1,16 +1,15 @@
-# aimodel Documentation
+# largemodel Documentation
 
-`aimodel` is a set of Go clients for AI model APIs, one per protocol — a zero-dependency **thin API wrapper** that builds requests, manages connections and decodes responses. It carries no retry, rate limiting, validation, caching, or logging/metrics.
+`largemodel` combines lossless provider-native clients with a reusable canonical model capability layer. Native clients stay thin and independent; `schema` and `model` own the provider-neutral contract, codecs, middleware, structured output and multi-endpoint resilience.
 
 This directory holds the design documentation. The root [README.md](../README.md) covers usage.
-
-Multi-backend routing and endpoint health belong to [vage/largemodel](https://github.com/vogo/vage), not this module.
 
 ## Architecture
 
 | Document | Contents |
 |---|---|
-| [architecture.md](./architecture.md) | **Start here** — design scope, the two independent protocol clients, the neutrality test and the guards behind it, repository layout, maintenance convention |
+| [architecture.md](./architecture.md) | **Start here** — native/canonical layer separation, dependency direction, repository layout and maintenance convention |
+| [model.md](./model.md) | Canonical schema, Caller, provider codecs, middleware, structured output, routing and health |
 | [adr.md](./adr.md) | Architecture Decision Record index — accepted decisions and their rationale |
 
 ## Protocols

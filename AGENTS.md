@@ -2,15 +2,14 @@
 
 ## Project
 
-`github.com/vogo/aimodel` — Go clients for AI model APIs, one complete and independent client per
-protocol: `openai` (Chat Completions + Responses) and `anthropic` (Messages).
-Zero external dependencies.
+`github.com/vogo/largemodel` owns large-model access at two explicit layers:
 
-A **thin API wrapper**: builds requests, manages connections, decodes responses. Deliberately
-excluded — rate limiting, request validation, caching / persistence, logging / metrics, and retry.
-One SDK call produces one HTTP request.
+- provider-native clients: `openai` (Chat Completions + Responses) and `anthropic` (Messages);
+- the canonical capability layer: `schema` plus `model` (Caller, codecs, middleware, structured output,
+  routing, retry, endpoint health and failover).
 
-Multi-backend routing lives in [vage/largemodel](https://github.com/vogo/vage), not here.
+Provider clients remain thin wrappers: one SDK call produces one HTTP request. Governance and
+multi-backend behavior live only in `model`; agent lifecycle and orchestration remain in `vage`.
 
 ## Rules
 
@@ -21,7 +20,7 @@ Multi-backend routing lives in [vage/largemodel](https://github.com/vogo/vage), 
 
 ## Design Principles
 
-Three principles arbitrate every interface decision, in this order:
+Four principles arbitrate every interface decision, in this order:
 
 1. **Fidelity (协议保真性)** — a provider package expresses its official API completely and
    losslessly; no field is dropped, renamed or withheld because another vendor lacks it. Unmodelled
@@ -30,16 +29,18 @@ Three principles arbitrate every interface decision, in this order:
    the root package; a vendor API change touches only that vendor's subpackage. The one escape hatch
    is `openai.ChatCompletionRequest.ExtraBody`, for private top-level parameters of
    OpenAI-*compatible* backends — additive only, collision with a modelled field is a marshal error.
-3. **Customization (定制化)** — a provider owns its whole surface: client, wire types, SSE decoding,
+3. **Layering (分层)** — `schema` and `model` may provide a provider-neutral application contract,
+   but provider packages never import them. Native fidelity and canonical convenience are parallel
+   public surfaces, connected only by codecs under `model/provider`.
+4. **Customization (定制化)** — a provider owns its whole surface: client, wire types, SSE decoding,
    usage aggregation, errors, options. Capabilities are narrow method sets; a missing capability is a
    missing method (compile error), never a runtime error value.
 
-**Neutrality test** — decides whether code may live outside a provider package:
+**Native-layer neutrality test** — decides whether shared code may sit between provider packages:
 
-> Legitimate **if and only if** it can be implemented without introducing a semantic data type that
-> another provider imports. Anything needing a shared request/response model, bidirectional field
-> mapping, or a cross-provider decision about which fields to keep **is a canonical layer being
-> rebuilt** — reject it.
+> Provider packages may share only code that introduces no protocol-semantic type. Canonical
+> request/response types and bidirectional mappings belong explicitly to `schema` and
+> `model/provider`, never to a hidden helper imported by native providers.
 
 Consequences that override the usual instincts:
 
@@ -71,7 +72,8 @@ superseded document is deleted once nothing depends on it, its record staying in
 
 | If you are touching… | Read | Code |
 |---|---|---|
-| Package boundaries, what may be shared, why there is no unified client | [doc/architecture.md](./doc/architecture.md) | `openai/`, `anthropic/` |
+| Package boundaries and native/canonical layer separation | [doc/architecture.md](./doc/architecture.md) | `openai/`, `anthropic/`, `schema/`, `model/` |
+| Canonical schema, Caller, middleware, codecs and routing | [doc/model.md](./doc/model.md) | `schema/`, `model/` |
 | OpenAI Chat Completions: wire types, client, SSE, usage, errors, `ExtraBody` | [doc/openai/openai-chat-api.md](./doc/openai/openai-chat-api.md) | `openai/native.go`, `wire.go` |
 | OpenAI Responses: wire types, typed SSE events, hosted tools | [doc/openai/openai-response-api.md](./doc/openai/openai-response-api.md) | `openai/responses*.go` |
 | Anthropic Messages: wire types, client, SSE events, usage merging, prompt caching | [doc/anthropic/anthropic-message-api.md](./doc/anthropic/anthropic-message-api.md) | `anthropic/native.go`, `wire.go` |

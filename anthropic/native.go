@@ -50,7 +50,7 @@ func WithBaseURL(url string) ClientOption {
 // WithHTTPClient supplies the HTTP transport used by the client.
 func WithHTTPClient(client *http.Client) ClientOption {
 	if client == nil {
-		panic("aimodel/anthropic: nil HTTP client")
+		panic("largemodel/anthropic: nil HTTP client")
 	}
 	return func(c *Client) { c.httpClient = client }
 }

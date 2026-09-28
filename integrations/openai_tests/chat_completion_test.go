@@ -22,7 +22,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/vogo/aimodel/openai"
+	"github.com/vogo/largemodel/openai"
 )
 
 func TestNativeChatCompletions(t *testing.T) {

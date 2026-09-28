@@ -1,6 +1,6 @@
 # OpenAI API — Change Log
 
-This file records **how aimodel's OpenAI wrapper tracks the official OpenAI APIs**: what changed upstream, and how the wrapper followed.
+This file records **how largemodel's OpenAI wrapper tracks the official OpenAI APIs**: what changed upstream, and how the wrapper followed.
 
 - **Official protocols**: Chat Completions (`POST /chat/completions`) and, since 2026-08-01, Responses (`POST /v1/responses`) — neither carries a standalone version number, both are keyed by the endpoint
 - **Official docs**: https://platform.openai.com/docs/api-reference/chat · https://platform.openai.com/docs/api-reference/responses

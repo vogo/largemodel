@@ -25,7 +25,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/vogo/aimodel/anthropic"
+	"github.com/vogo/largemodel/anthropic"
 )
 
 func TestNativeMessagesStream(t *testing.T) {

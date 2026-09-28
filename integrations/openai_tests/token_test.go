@@ -25,7 +25,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/vogo/aimodel/openai"
+	"github.com/vogo/largemodel/openai"
 )
 
 // Token accounting end to end against mock backends: both protocols report
