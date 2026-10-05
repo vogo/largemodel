@@ -13,7 +13,7 @@ multi-backend behavior live only in `model`; agent lifecycle and orchestration r
 
 ## Rules
 
-- **Document/code independence** — Documentation describes architecture, rules, constraints, and processes above core implementation, never implementation details or code references; code and comments never reference documentation. Each side stays self-contained so they can be checked against each other.
+- **Final-state documentation** — Documentation is a self-contained specification of the currently valid architecture decisions, rules, constraints, and stable workflows above implementation; update it only when those upper-level contracts change. It does not describe or cite code, explain why a change was made, or record development and transition history; code and comments do not cite documentation. Keep both sides independently coherent so they can be checked against each other.
 - delete build binary after test
 - current file only contains core api/model dispatching logic, and core rules, not add any other logic.
 - code comment not ref documentation and develop phase number.
@@ -56,11 +56,11 @@ Consequences that override the usual instincts:
 Guard tests in CI enforce the above (import boundaries, structural errors, wire-type round trips) —
 run `make test` after touching package boundaries.
 
-**Three-way sync** when an official API changes: ① provider wire types and client → ② the relevant
-`doc/` page → ③ the protocol's change log (`doc/*/*-api-changes.md`). State explicitly when a step
-does not apply. Step ② includes ADRs: accepted ADRs are immutable — supersede with a new ADR and
-update the [ADR index](./doc/adr.md), never rewrite. The index holds only decisions in force; a
-superseded document is deleted once nothing depends on it, its record staying in git history.
+**Final-state alignment** when an official API changes: update implementation and only the documents
+whose currently valid architecture decisions, rules, constraints, or stable workflows are affected.
+Do not use product documentation as a change log. Accepted ADRs are immutable — supersede with a new
+ADR and update the [ADR index](./doc/adr.md), never rewrite. The index holds only decisions in force;
+a superseded document is deleted once nothing depends on it, its record staying in git history.
 
 ## Build
 
