@@ -13,6 +13,7 @@ multi-backend behavior live only in `model`; agent lifecycle and orchestration r
 
 ## Rules
 
+- **Document/code independence** — Documentation describes architecture, rules, constraints, and processes above core implementation, never implementation details or code references; code and comments never reference documentation. Each side stays self-contained so they can be checked against each other.
 - delete build binary after test
 - current file only contains core api/model dispatching logic, and core rules, not add any other logic.
 - code comment not ref documentation and develop phase number.
